@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CodeHub – Community Programs</title>
+  <meta name="description" content="Browse and share community-created programs in Block Coding, Python, C, C++, and Pascal on CodeHub.">
+  <link rel="stylesheet" href="style.css">
+  <style>
+    .submit-card, .program-card {
+      border: 1px solid #333;
+      border-radius: 10px;
+      padding: 1.25rem;
+      margin-bottom: 1.25rem;
+      background: rgba(255, 255, 255, 0.03);
+    }
+    .form-grid {
+      display: grid;
+      gap: 0.75rem;
+      margin-top: 0.75rem;
+    }
+    .form-grid input, .form-grid select, .form-grid textarea {
+      width: 100%;
+      padding: 0.65rem;
+      border-radius: 6px;
+      border: 1px solid #555;
+      font-family: inherit;
+      box-sizing: border-box;
+    }
+    .form-grid textarea.code-input {
+      font-family: monospace;
+      min-height: 150px;
+    }
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.5rem;
+      margin: 1rem 0;
+    }
+    .filter-btn {
+      padding: 0.4rem 0.85rem;
+      border-radius: 6px;
+      border: 1px solid #555;
+      cursor: pointer;
+      background: transparent;
+      color: inherit;
+    }
+    .filter-btn.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
+    }
+    .program-meta {
+      font-size: 0.9rem;
+      opacity: 0.8;
+      margin: 0.25rem 0 0.75rem;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.55rem;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      background: #2563eb;
+      color: #fff;
+      margin-right: 0.5rem;
+    }
+    pre.program-code {
+      padding: 0.9rem;
+      border-radius: 8px;
+      overflow-x: auto;
+      background: #111827;
+      color: #f3f4f6;
+      font-size: 0.85rem;
+    }
+    .status-msg {
+      margin-top: 0.5rem;
+      font-size: 0.9rem;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <nav>
+      <a href="index.html" class="logo">CodeHub</a>
+      <ul class="nav-links">
+        <li><a href="index.html">Home</a></li>
+        <li><a href="blocks.html">Block Coding</a></li>
+        <li><a href="python.html">Python</a></li>
+        <li><a href="c.html">C</a></li>
+        <li><a href="cpp.html">C++</a></li>
+        <li><a href="pascal.html">Pascal</a></li>
+        <li><a href="errors.html">Errors &amp; Debugging</a></li>
+        <li><a href="editor.html">Code Editor</a></li>
+        <li><a href="community.html" class="active">Community</a></li>
+      </ul>
+    </nav>
+  </header>
+
+  <main>
+    <h1>Community Programs</h1>
+    <p>Share a program you built and see what other learners are creating on CodeHub.</p>
+
+    <section class="submit-card">
+      <h2>Post Your Program</h2>
+      <form id="program-form" class="form-grid">
+        <input type="text" id="title" placeholder="Program title (e.g., Number Guessing Game)" maxlength="80" required>
+        <input type="text" id="author" placeholder="Your name or username" maxlength="40" required>
+        <select id="language" required>
+          <option value="Python">Python</option>
+          <option value="C">C</option>
+          <option value="C++">C++</option>
+          <option value="Pascal">Pascal</option>
+          <option value="Block Coding">Block Coding</option>
+        </select>
+        <textarea id="description" placeholder="Short description of what your program does and how to use it" maxlength="500" rows="3" required></textarea>
+        <textarea id="code" class="code-input" placeholder="Paste your code here..." maxlength="15000" required></textarea>
+        <button type="submit" id="submit-btn">Post Program</button>
+        <p id="status-msg" class="status-msg"></p>
+      </form>
+    </section>
+
+    <section>
+      <h2>Browse Programs</h2>
+      <div class="filter-bar" id="filter-bar">
+        <button class="filter-btn active" data-lang="All">All</button>
+        <button class="filter-btn" data-lang="Python">Python</button>
+        <button class="filter-btn" data-lang="C">C</button>
+        <button class="filter-btn" data-lang="C++">C++</button>
+        <button class="filter-btn" data-lang="Pascal">Pascal</button>
+        <button class="filter-btn" data-lang="Block Coding">Block Coding</button>
+      </div>
+      <div id="programs-list">Loading community programs...</div>
+    </section>
+  </main>
+
+  <footer>
+    <p>&copy; 2026 CodeHub &mdash; Built to teach the fundamentals of programming.</p>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    const SUPABASE_URL = "https://sprgvjpcwtxiuwclrnnl.supabase.co";
+    const SUPABASE_ANON_KEY = "sb_publishable_7vOFc_B-YmcbFiQxbaTwKg_3DjIsIEo";
+
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    let allPrograms = [];
+    let currentFilter = "All";
+
+    const listEl = document.getElementById("programs-list");
+    const formEl = document.getElementById("program-form");
+    const statusEl = document.getElementById("status-msg");
+    const submitBtn = document.getElementById("submit-btn");
+
+    // Safely escape user text so no one can inject HTML/JS
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, (ch) => ({
+        "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
+      }[ch]));
+    }
+
+    function renderPrograms() {
+      const filtered = currentFilter === "All"
+        ? allPrograms
+        : allPrograms.filter((p) => p.language === currentFilter);
+
+      if (filtered.length === 0) {
+        listEl.innerHTML = "<p>No programs posted yet for this filter. Be the first to share one!</p>";
+        return;
+      }
+
+      listEl.innerHTML = filtered.map((p) => `
+        <article class="program-card">
+          <h3>${escapeHTML(p.title)}</h3>
+          <div class="program-meta">
+            <span class="badge">${escapeHTML(p.language)}</span>
+            by <strong>${escapeHTML(p.author)}</strong>
+          </div>
+          <p>${escapeHTML(p.description)}</p>
+          <pre class="program-code"><code>${escapeHTML(p.code)}</code></pre>
+          <button type="button" class="copy-btn" data-code="${escapeHTML(p.code)}">Copy Code</button>
+        </article>
+      `).join("");
+
+      listEl.querySelectorAll(".copy-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await navigator.clipboard.writeText(btn.dataset.code);
+          btn.textContent = "Copied!";
+          setTimeout(() => (btn.textContent = "Copy Code"), 1500);
+        });
+      });
+    }
+
+    async function loadPrograms() {
+      const { data, error } = await sb
+        .from("programs")
+        .select("*")
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        console.error(error);
+        listEl.innerHTML = "<p>Could not load programs right now. Check your Supabase URL, key, and SQL setup.</p>";
+        return;
+      }
+
+      allPrograms = data || [];
+      renderPrograms();
+    }
+
+    formEl.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      submitBtn.disabled = true;
+      statusEl.textContent = "Posting your program...";
+
+      const { error } = await sb.from("programs").insert([{
+        title: document.getElementById("title").value.trim(),
+        author: document.getElementById("author").value.trim(),
+        language: document.getElementById("language").value,
+        description: document.getElementById("description").value.trim(),
+        code: document.getElementById("code").value
+      }]);
+
+      submitBtn.disabled = false;
+
+      if (error) {
+        console.error(error);
+        statusEl.textContent = "Error posting program. Check your Supabase settings and try again.";
+        return;
+      }
+
+      formEl.reset();
+      statusEl.textContent = "Program posted!";
+      await loadPrograms();
+    });
+
+    document.querySelectorAll(".filter-btn").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        document.querySelectorAll(".filter-btn").forEach((b) => b.classList.remove("active"));
+        btn.classList.add("active");
+        currentFilter = btn.dataset.lang;
+        renderPrograms();
+      });
+    });
+
+    loadPrograms();
+  </script>
+</body>
+</html>
