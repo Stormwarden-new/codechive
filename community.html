@@ -7,12 +7,37 @@
   <meta name="description" content="Browse and share community-created programs in Block Coding, Python, C, C++, and Pascal on CodeHub.">
   <link rel="stylesheet" href="style.css">
   <style>
-    .submit-card, .program-card {
+    .auth-card, .submit-card, .program-card {
       border: 1px solid #333;
       border-radius: 10px;
       padding: 1.25rem;
       margin-bottom: 1.25rem;
       background: rgba(255, 255, 255, 0.03);
+    }
+    .auth-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+    }
+    .auth-tabs {
+      display: flex;
+      gap: 0.5rem;
+      margin-bottom: 0.75rem;
+    }
+    .tab-btn {
+      padding: 0.45rem 0.9rem;
+      border-radius: 6px;
+      border: 1px solid #555;
+      background: transparent;
+      color: inherit;
+      cursor: pointer;
+    }
+    .tab-btn.active {
+      background: #2563eb;
+      color: #fff;
+      border-color: #2563eb;
     }
     .form-grid {
       display: grid;
@@ -72,9 +97,34 @@
       color: #f3f4f6;
       font-size: 0.85rem;
     }
+    .card-actions {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-top: 0.5rem;
+    }
+    .danger-btn {
+      background: #dc2626;
+      color: #fff;
+      border: none;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .secondary-btn {
+      background: #374151;
+      color: #fff;
+      border: none;
+      padding: 0.45rem 0.85rem;
+      border-radius: 6px;
+      cursor: pointer;
+    }
     .status-msg {
       margin-top: 0.5rem;
       font-size: 0.9rem;
+    }
+    .hidden {
+      display: none;
     }
   </style>
 </head>
@@ -98,13 +148,46 @@
 
   <main>
     <h1>Community Programs</h1>
-    <p>Share a program you built and see what other learners are creating on CodeHub.</p>
+    <p>Create an account to share your programs, manage your posts, and explore what others are building on CodeHub.</p>
 
-    <section class="submit-card">
-      <h2>Post Your Program</h2>
+    <!-- ACCOUNT SECTION -->
+    <section class="auth-card" id="auth-section">
+      <!-- Shown when logged in -->
+      <div id="logged-in-view" class="auth-bar hidden">
+        <p>Signed in as <strong id="current-username">...</strong></p>
+        <button type="button" id="logout-btn" class="secondary-btn">Log Out</button>
+      </div>
+
+      <!-- Shown when logged out -->
+      <div id="logged-out-view">
+        <div class="auth-tabs">
+          <button type="button" class="tab-btn active" id="tab-login">Log In</button>
+          <button type="button" class="tab-btn" id="tab-signup">Create Account</button>
+        </div>
+
+        <form id="login-form" class="form-grid">
+          <input type="email" id="login-email" placeholder="Email" required>
+          <input type="password" id="login-password" placeholder="Password" required>
+          <button type="submit">Log In</button>
+        </form>
+
+        <form id="signup-form" class="form-grid hidden">
+          <input type="text" id="signup-username" placeholder="Username (3–24 characters)" minlength="3" maxlength="24" required>
+          <input type="email" id="signup-email" placeholder="Email" required>
+          <input type="password" id="signup-password" placeholder="Password (min 6 characters)" minlength="6" required>
+          <button type="submit">Create Account</button>
+        </form>
+
+        <p id="auth-msg" class="status-msg"></p>
+      </div>
+    </section>
+
+    <!-- POST PROGRAM SECTION (Only visible when logged in) -->
+    <section class="submit-card hidden" id="submit-section">
+      <h2 id="form-heading">Post Your Program</h2>
       <form id="program-form" class="form-grid">
+        <input type="hidden" id="edit-id">
         <input type="text" id="title" placeholder="Program title (e.g., Number Guessing Game)" maxlength="80" required>
-        <input type="text" id="author" placeholder="Your name or username" maxlength="40" required>
         <select id="language" required>
           <option value="Python">Python</option>
           <option value="C">C</option>
@@ -114,11 +197,15 @@
         </select>
         <textarea id="description" placeholder="Short description of what your program does and how to use it" maxlength="500" rows="3" required></textarea>
         <textarea id="code" class="code-input" placeholder="Paste your code here..." maxlength="15000" required></textarea>
-        <button type="submit" id="submit-btn">Post Program</button>
+        <div class="card-actions">
+          <button type="submit" id="submit-btn">Post Program</button>
+          <button type="button" id="cancel-edit-btn" class="secondary-btn hidden">Cancel Edit</button>
+        </div>
         <p id="status-msg" class="status-msg"></p>
       </form>
     </section>
 
+    <!-- BROWSE SECTION -->
     <section>
       <h2>Browse Programs</h2>
       <div class="filter-bar" id="filter-bar">
@@ -144,20 +231,147 @@
 
     const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 
+    let currentUser = null;
+    let currentUsername = null;
     let allPrograms = [];
     let currentFilter = "All";
 
+    const loggedInView = document.getElementById("logged-in-view");
+    const loggedOutView = document.getElementById("logged-out-view");
+    const currentUsernameEl = document.getElementById("current-username");
+    const submitSection = document.getElementById("submit-section");
+    const authMsg = document.getElementById("auth-msg");
+
+    const tabLogin = document.getElementById("tab-login");
+    const tabSignup = document.getElementById("tab-signup");
+    const loginForm = document.getElementById("login-form");
+    const signupForm = document.getElementById("signup-form");
+
     const listEl = document.getElementById("programs-list");
     const formEl = document.getElementById("program-form");
+    const formHeading = document.getElementById("form-heading");
+    const editIdEl = document.getElementById("edit-id");
+    const cancelEditBtn = document.getElementById("cancel-edit-btn");
     const statusEl = document.getElementById("status-msg");
     const submitBtn = document.getElementById("submit-btn");
 
-    // Safely escape user text so no one can inject HTML/JS
     function escapeHTML(str) {
       return String(str).replace(/[&<>"']/g, (ch) => ({
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
     }
+
+    // Toggle between Log In and Create Account tabs
+    tabLogin.addEventListener("click", () => {
+      tabLogin.classList.add("active");
+      tabSignup.classList.remove("active");
+      loginForm.classList.remove("hidden");
+      signupForm.classList.add("hidden");
+      authMsg.textContent = "";
+    });
+
+    tabSignup.addEventListener("click", () => {
+      tabSignup.classList.add("active");
+      tabLogin.classList.remove("active");
+      signupForm.classList.remove("hidden");
+      loginForm.classList.add("hidden");
+      authMsg.textContent = "";
+    });
+
+    async function loadUserProfile(user) {
+      currentUser = user;
+      if (!user) {
+        currentUsername = null;
+        loggedInView.classList.add("hidden");
+        loggedOutView.classList.remove("hidden");
+        submitSection.classList.add("hidden");
+        renderPrograms();
+        return;
+      }
+
+      const { data } = await sb
+        .from("profiles")
+        .select("username")
+        .eq("id", user.id)
+        .single();
+
+      currentUsername = data ? data.username : user.email.split("@")[0];
+      currentUsernameEl.textContent = currentUsername;
+      loggedInView.classList.remove("hidden");
+      loggedOutView.classList.add("hidden");
+      submitSection.classList.remove("hidden");
+      renderPrograms();
+    }
+
+    // Sign Up
+    signupForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authMsg.textContent = "Creating account...";
+      const username = document.getElementById("signup-username").value.trim();
+      const email = document.getElementById("signup-email").value.trim();
+      const password = document.getElementById("signup-password").value;
+
+      const { data, error } = await sb.auth.signUp({ email, password });
+      if (error) {
+        authMsg.textContent = error.message;
+        return;
+      }
+
+      if (data.user) {
+        const { error: profileError } = await sb
+          .from("profiles")
+          .insert([{ id: data.user.id, username }]);
+
+        if (profileError) {
+          authMsg.textContent = "Account created, but that username is already taken or invalid. Try logging in or picking another username.";
+          return;
+        }
+
+        if (!data.session) {
+          authMsg.textContent = "Account created! Check your email to confirm, then log in.";
+          return;
+        }
+
+        signupForm.reset();
+        authMsg.textContent = "";
+        await loadUserProfile(data.user);
+      }
+    });
+
+    // Log In
+    loginForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      authMsg.textContent = "Logging in...";
+      const email = document.getElementById("login-email").value.trim();
+      const password = document.getElementById("login-password").value;
+
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) {
+        authMsg.textContent = error.message;
+        return;
+      }
+
+      loginForm.reset();
+      authMsg.textContent = "";
+      await loadUserProfile(data.user);
+    });
+
+    // Log Out
+    document.getElementById("logout-btn").addEventListener("click", async () => {
+      await sb.auth.signOut();
+      resetProgramForm();
+      await loadUserProfile(null);
+    });
+
+    function resetProgramForm() {
+      formEl.reset();
+      editIdEl.value = "";
+      formHeading.textContent = "Post Your Program";
+      submitBtn.textContent = "Post Program";
+      cancelEditBtn.classList.add("hidden");
+    }
+
+    cancelEditBtn.addEventListener("click", resetProgramForm);
 
     function renderPrograms() {
       const filtered = currentFilter === "All"
@@ -169,24 +383,63 @@
         return;
       }
 
-      listEl.innerHTML = filtered.map((p) => `
-        <article class="program-card">
-          <h3>${escapeHTML(p.title)}</h3>
-          <div class="program-meta">
-            <span class="badge">${escapeHTML(p.language)}</span>
-            by <strong>${escapeHTML(p.author)}</strong>
-          </div>
-          <p>${escapeHTML(p.description)}</p>
-          <pre class="program-code"><code>${escapeHTML(p.code)}</code></pre>
-          <button type="button" class="copy-btn" data-code="${escapeHTML(p.code)}">Copy Code</button>
-        </article>
-      `).join("");
+      listEl.innerHTML = filtered.map((p) => {
+        const isOwner = currentUser && p.user_id === currentUser.id;
+        return `
+          <article class="program-card">
+            <h3>${escapeHTML(p.title)}</h3>
+            <div class="program-meta">
+              <span class="badge">${escapeHTML(p.language)}</span>
+              by <strong>${escapeHTML(p.author)}</strong>
+            </div>
+            <p>${escapeHTML(p.description)}</p>
+            <pre class="program-code"><code>${escapeHTML(p.code)}</code></pre>
+            <div class="card-actions">
+              <button type="button" class="copy-btn secondary-btn" data-id="${p.id}">Copy Code</button>
+              ${isOwner ? `
+                <button type="button" class="edit-btn secondary-btn" data-id="${p.id}">Edit</button>
+                <button type="button" class="delete-btn danger-btn" data-id="${p.id}">Delete</button>
+              ` : ""}
+            </div>
+          </article>
+        `;
+      }).join("");
 
       listEl.querySelectorAll(".copy-btn").forEach((btn) => {
         btn.addEventListener("click", async () => {
-          await navigator.clipboard.writeText(btn.dataset.code);
+          const prog = allPrograms.find((p) => String(p.id) === btn.dataset.id);
+          if (!prog) return;
+          await navigator.clipboard.writeText(prog.code);
           btn.textContent = "Copied!";
           setTimeout(() => (btn.textContent = "Copy Code"), 1500);
+        });
+      });
+
+      listEl.querySelectorAll(".edit-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const prog = allPrograms.find((p) => String(p.id) === btn.dataset.id);
+          if (!prog) return;
+          editIdEl.value = prog.id;
+          document.getElementById("title").value = prog.title;
+          document.getElementById("language").value = prog.language;
+          document.getElementById("description").value = prog.description;
+          document.getElementById("code").value = prog.code;
+          formHeading.textContent = "Edit Your Program";
+          submitBtn.textContent = "Save Changes";
+          cancelEditBtn.classList.remove("hidden");
+          submitSection.scrollIntoView({ behavior: "smooth" });
+        });
+      });
+
+      listEl.querySelectorAll(".delete-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          if (!confirm("Delete this program?")) return;
+          const { error } = await sb.from("programs").delete().eq("id", btn.dataset.id);
+          if (error) {
+            alert("Could not delete program: " + error.message);
+            return;
+          }
+          await loadPrograms();
         });
       });
     }
@@ -199,7 +452,7 @@
 
       if (error) {
         console.error(error);
-        listEl.innerHTML = "<p>Could not load programs right now. Check your Supabase URL, key, and SQL setup.</p>";
+        listEl.innerHTML = "<p>Could not load programs right now.</p>";
         return;
       }
 
@@ -209,27 +462,38 @@
 
     formEl.addEventListener("submit", async (e) => {
       e.preventDefault();
-      submitBtn.disabled = true;
-      statusEl.textContent = "Posting your program...";
+      if (!currentUser) return;
 
-      const { error } = await sb.from("programs").insert([{
+      submitBtn.disabled = true;
+      const editId = editIdEl.value;
+      const payload = {
         title: document.getElementById("title").value.trim(),
-        author: document.getElementById("author").value.trim(),
+        author: currentUsername,
         language: document.getElementById("language").value,
         description: document.getElementById("description").value.trim(),
-        code: document.getElementById("code").value
-      }]);
+        code: document.getElementById("code").value,
+        user_id: currentUser.id
+      };
+
+      let error;
+      if (editId) {
+        statusEl.textContent = "Saving changes...";
+        ({ error } = await sb.from("programs").update(payload).eq("id", editId));
+      } else {
+        statusEl.textContent = "Posting your program...";
+        ({ error } = await sb.from("programs").insert([payload]));
+      }
 
       submitBtn.disabled = false;
 
       if (error) {
         console.error(error);
-        statusEl.textContent = "Error posting program. Check your Supabase settings and try again.";
+        statusEl.textContent = "Error: " + error.message;
         return;
       }
 
-      formEl.reset();
-      statusEl.textContent = "Program posted!";
+      resetProgramForm();
+      statusEl.textContent = editId ? "Program updated!" : "Program posted!";
       await loadPrograms();
     });
 
@@ -242,7 +506,13 @@
       });
     });
 
-    loadPrograms();
+    // Check if user is already logged in on page load
+    (async () => {
+      const { data: { session } } = await sb.auth.getSession();
+      await loadUserProfile(session ? session.user : null);
+      await loadPrograms();
+    })();
   </script>
 </body>
 </html>
+      
