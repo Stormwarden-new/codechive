@@ -39,6 +39,28 @@
       padding-top: 0;
       margin-top: 0;
     }
+    .reply-banner {
+      border: 1px solid #3b82f6;
+      background: rgba(59, 130, 246, 0.12);
+      color: #bfdbfe;
+      border-radius: 10px;
+      padding: 1rem 1.25rem;
+      margin-bottom: 1.25rem;
+    }
+    .reply-banner h3 {
+      margin: 0 0 0.5rem;
+      color: #60a5fa;
+    }
+    .reply-item {
+      border-top: 1px solid rgba(59, 130, 246, 0.3);
+      padding-top: 0.75rem;
+      margin-top: 0.75rem;
+    }
+    .reply-item:first-of-type {
+      border-top: none;
+      padding-top: 0;
+      margin-top: 0;
+    }
     .auth-bar {
       display: flex;
       justify-content: space-between;
@@ -194,6 +216,9 @@
     <!-- WARNINGS BANNER (Only visible when user has unread warnings) -->
     <section id="warnings-banner" class="warning-banner hidden"></section>
 
+    <!-- OWNER REPLIES BANNER (Only visible when user has unread replies) -->
+    <section id="replies-banner" class="reply-banner hidden"></section>
+
     <!-- ACCOUNT SECTION -->
     <section class="auth-card" id="auth-section">
       <!-- Shown when logged in -->
@@ -298,6 +323,7 @@
     let currentSearch = "";
 
     const warningsBanner = document.getElementById("warnings-banner");
+    const repliesBanner = document.getElementById("replies-banner");
     const loggedInView = document.getElementById("logged-in-view");
     const loggedOutView = document.getElementById("logged-out-view");
     const currentUsernameEl = document.getElementById("current-username");
@@ -392,6 +418,54 @@
       });
     }
 
+    // Load unread owner replies for the signed-in user (with temporary debug)
+    async function loadReplies() {
+      if (!currentUser) {
+        repliesBanner.classList.add("hidden");
+        repliesBanner.innerHTML = "";
+        return;
+      }
+
+      const { data, error } = await sb
+        .from("messages")
+        .select("*")
+        .eq("user_id", currentUser.id)
+        .not("reply", "is", null)
+        .eq("reply_read", false)
+        .order("created_at", { ascending: false });
+
+      if (error) {
+        repliesBanner.innerHTML = `<p>Debug error: ${escapeHTML(error.message)}</p>`;
+        repliesBanner.classList.remove("hidden");
+        return;
+      }
+
+      if (!data || data.length === 0) {
+        repliesBanner.innerHTML = `<p>Debug: 0 matching replies for user ${escapeHTML(currentUser.id)}</p>`;
+        repliesBanner.classList.remove("hidden");
+        return;
+      }
+
+      repliesBanner.innerHTML = `
+        <h3>Reply from CodeChive Owner</h3>
+        ${data.map((m) => `
+          <div class="reply-item">
+            <p><strong>Re:</strong> ${escapeHTML(m.subject)}</p>
+            <p>${escapeHTML(m.reply)}</p>
+            <button type="button" class="secondary-btn dismiss-reply-btn" data-id="${m.id}">Dismiss</button>
+          </div>
+        `).join("")}
+      `;
+      repliesBanner.classList.remove("hidden");
+
+      repliesBanner.querySelectorAll(".dismiss-reply-btn").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          await sb.from("messages").update({ reply_read: true }).eq("id", btn.dataset.id);
+          await loadReplies();
+        });
+      });
+    }
+
     async function loadUserProfile(user) {
       currentUser = user;
       if (!user) {
@@ -401,6 +475,7 @@
         submitSection.classList.add("hidden");
         renderPrograms();
         await loadWarnings();
+        await loadReplies();
         return;
       }
 
@@ -419,6 +494,7 @@
       submitSection.classList.remove("hidden");
       renderPrograms();
       await loadWarnings();
+      await loadReplies();
     }
 
     // Sign Up
@@ -670,4 +746,4 @@
     })();
   </script>
 </body>
-</html>
+</html> 
