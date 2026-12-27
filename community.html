@@ -418,7 +418,7 @@
       });
     }
 
-    // Load unread owner replies for the signed-in user (with temporary debug)
+    // Load unread owner replies for the signed-in user
     async function loadReplies() {
       if (!currentUser) {
         repliesBanner.classList.add("hidden");
@@ -434,15 +434,9 @@
         .eq("reply_read", false)
         .order("created_at", { ascending: false });
 
-      if (error) {
-        repliesBanner.innerHTML = `<p>Debug error: ${escapeHTML(error.message)}</p>`;
-        repliesBanner.classList.remove("hidden");
-        return;
-      }
-
-      if (!data || data.length === 0) {
-        repliesBanner.innerHTML = `<p>Debug: 0 matching replies for user ${escapeHTML(currentUser.id)}</p>`;
-        repliesBanner.classList.remove("hidden");
+      if (error || !data || data.length === 0) {
+        repliesBanner.classList.add("hidden");
+        repliesBanner.innerHTML = "";
         return;
       }
 
@@ -746,4 +740,4 @@
     })();
   </script>
 </body>
-</html> 
+</html>
