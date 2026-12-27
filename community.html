@@ -78,6 +78,22 @@
       font-family: monospace;
       min-height: 150px;
     }
+    .search-bar {
+      width: 100%;
+      padding: 0.65rem 0.9rem;
+      border-radius: 6px;
+      border: 1px solid #555;
+      font-family: inherit;
+      box-sizing: border-box;
+      margin: 0.75rem 0 0.25rem;
+      background: rgba(255, 255, 255, 0.05);
+      color: inherit;
+    }
+    .search-hint {
+      font-size: 0.85rem;
+      opacity: 0.75;
+      margin: 0.15rem 0 0.75rem;
+    }
     .filter-bar {
       display: flex;
       flex-wrap: wrap;
@@ -233,6 +249,8 @@
     <!-- BROWSE SECTION -->
     <section>
       <h2>Browse Programs</h2>
+      <input type="search" id="search-input" class="search-bar" placeholder="Search by title, description, or code...">
+      <p class="search-hint">Search a word or words and you will be presented with all posts in which the searched word/words appear in the title, description, or program.</p>
       <div class="filter-bar" id="filter-bar">
         <button class="filter-btn active" data-lang="All">All</button>
         <button class="filter-btn" data-lang="Python">Python</button>
@@ -260,6 +278,7 @@
     let currentUsername = null;
     let allPrograms = [];
     let currentFilter = "All";
+    let currentSearch = "";
 
     const warningsBanner = document.getElementById("warnings-banner");
     const loggedInView = document.getElementById("logged-in-view");
@@ -273,6 +292,7 @@
     const loginForm = document.getElementById("login-form");
     const signupForm = document.getElementById("signup-form");
 
+    const searchInput = document.getElementById("search-input");
     const listEl = document.getElementById("programs-list");
     const formEl = document.getElementById("program-form");
     const formHeading = document.getElementById("form-heading");
@@ -286,6 +306,12 @@
         "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
       }[ch]));
     }
+
+    // Live keyword search
+    searchInput.addEventListener("input", () => {
+      currentSearch = searchInput.value.trim().toLowerCase();
+      renderPrograms();
+    });
 
     // Toggle between Log In and Create Account tabs
     tabLogin.addEventListener("click", () => {
@@ -443,12 +469,19 @@
     cancelEditBtn.addEventListener("click", resetProgramForm);
 
     function renderPrograms() {
-      const filtered = currentFilter === "All"
-        ? allPrograms
-        : allPrograms.filter((p) => p.language === currentFilter);
+      const keywords = currentSearch ? currentSearch.split(/\s+/) : [];
+
+      const filtered = allPrograms.filter((p) => {
+        const matchesLang = currentFilter === "All" || p.language === currentFilter;
+        if (!matchesLang) return false;
+        if (keywords.length === 0) return true;
+
+        const haystack = `${p.title} ${p.description} ${p.code}`.toLowerCase();
+        return keywords.every((kw) => haystack.includes(kw));
+      });
 
       if (filtered.length === 0) {
-        listEl.innerHTML = "<p>No programs posted yet for this filter. Be the first to share one!</p>";
+        listEl.innerHTML = "<p>No programs match your filter or search.</p>";
         return;
       }
 
