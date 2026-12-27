@@ -7,12 +7,15 @@
   <meta name="description" content="Browse and share community-created programs in Block Coding, Python, C, C++, and Pascal on CodeChive.">
   <link rel="stylesheet" href="style.css">
   <style>
-    .auth-card, .submit-card, .program-card {
+    .auth-card, .submit-card, .program-card, .contact-card {
       border: 1px solid #333;
       border-radius: 10px;
       padding: 1.25rem;
       margin-bottom: 1.25rem;
       background: rgba(255, 255, 255, 0.03);
+    }
+    .contact-card {
+      margin-top: 2rem;
     }
     .warning-banner {
       border: 1px solid #ef4444;
@@ -261,6 +264,20 @@
       </div>
       <div id="programs-list">Loading community programs...</div>
     </section>
+
+    <!-- CONTACT OWNER SECTION -->
+    <section class="contact-card" id="contact-section">
+      <h2>Contact the Owner</h2>
+      <p>Have a question, feature request, or bug report? Send a message directly to the CodeChive owner.</p>
+      <form id="contact-form" class="form-grid">
+        <input type="text" id="contact-name" placeholder="Your name or username" maxlength="60" required>
+        <input type="email" id="contact-email" placeholder="Your email (so I can reply)" maxlength="120" required>
+        <input type="text" id="contact-subject" placeholder="Subject (e.g., Feature request, Question)" maxlength="100" required>
+        <textarea id="contact-body" placeholder="Write your message here..." maxlength="2000" rows="4" required></textarea>
+        <button type="submit" id="contact-submit-btn">Send Message</button>
+        <p id="contact-msg" class="status-msg"></p>
+      </form>
+    </section>
   </main>
 
   <footer>
@@ -300,6 +317,10 @@
     const cancelEditBtn = document.getElementById("cancel-edit-btn");
     const statusEl = document.getElementById("status-msg");
     const submitBtn = document.getElementById("submit-btn");
+
+    const contactForm = document.getElementById("contact-form");
+    const contactMsg = document.getElementById("contact-msg");
+    const contactSubmitBtn = document.getElementById("contact-submit-btn");
 
     function escapeHTML(str) {
       return String(str).replace(/[&<>"']/g, (ch) => ({
@@ -391,6 +412,8 @@
 
       currentUsername = data ? data.username : user.email.split("@")[0];
       currentUsernameEl.textContent = currentUsername;
+      document.getElementById("contact-name").value = currentUsername;
+      document.getElementById("contact-email").value = user.email || "";
       loggedInView.classList.remove("hidden");
       loggedOutView.classList.add("hidden");
       submitSection.classList.remove("hidden");
@@ -597,6 +620,37 @@
       resetProgramForm();
       statusEl.textContent = editId ? "Program updated!" : "Program posted!";
       await loadPrograms();
+    });
+
+    // Contact the Owner form submission
+    contactForm.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      contactSubmitBtn.disabled = true;
+      contactMsg.textContent = "Sending message...";
+
+      const payload = {
+        user_id: currentUser ? currentUser.id : null,
+        sender_name: document.getElementById("contact-name").value.trim(),
+        sender_email: document.getElementById("contact-email").value.trim(),
+        subject: document.getElementById("contact-subject").value.trim(),
+        body: document.getElementById("contact-body").value.trim()
+      };
+
+      const { error } = await sb.from("messages").insert([payload]);
+      contactSubmitBtn.disabled = false;
+
+      if (error) {
+        console.error(error);
+        contactMsg.textContent = "Could not send message: " + error.message;
+        return;
+      }
+
+      contactForm.reset();
+      if (currentUser) {
+        document.getElementById("contact-name").value = currentUsername;
+        document.getElementById("contact-email").value = currentUser.email || "";
+      }
+      contactMsg.textContent = "Message sent! Thanks for reaching out.";
     });
 
     document.querySelectorAll(".filter-btn").forEach((btn) => {
