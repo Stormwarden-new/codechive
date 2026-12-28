@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://stormwarden-new.github.io/codechive/sitemap.xml
