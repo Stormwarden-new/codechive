@@ -284,7 +284,7 @@
 
     <div class="editor-wrapper">
       <div id="lineNumbers" class="line-numbers">1</div>
-      <textarea id="codeEditor" class="code-area" spellcheck="false" placeholder="Write your code here..."># Write your Python code here
+      <textarea id="codeEditor" class="code-area" spellcheck="false" placeholder="Write your code here..."># Write your code here
 print("Hello from CodeChive!")</textarea>
     </div>
 
@@ -323,10 +323,10 @@ print("Hello from CodeChive!")</textarea>
     document.getElementById("geminiApiKey").value = localStorage.getItem("codehub_gemini_key") || "";
 
     const templates = {
-      ".py": '# Python Program\nprint("Hello from CodeHub!")\n',
-      ".c": '#include <stdio.h>\n\nint main() {\n    printf("Hello from CodeHub!\\n");\n    return 0;\n}\n',
-      ".cpp": '#include <iostream>\n\nint main() {\n    std::cout << "Hello from CodeHub!" << std::endl;\n    return 0;\n}\n',
-      ".pas": "program MyProgram;\nbegin\n  writeln('Hello from CodeHub!');\nend.\n",
+      ".py": '# Write your code here\nprint("Hello from CodeChive!")\n',
+      ".c": '#include <stdio.h>\n\nint main() {\n    printf("Hello from CodeChive!\\n");\n    return 0;\n}\n',
+      ".cpp": '#include <iostream>\n\nint main() {\n    std::cout << "Hello from CodeChive!" << std::endl;\n    return 0;\n}\n',
+      ".pas": "program MyProgram;\nbegin\n  writeln('Hello from CodeChive!');\nend.\n",
       ".txt": "Write your notes or pseudocode here...\n"
     };
 
@@ -363,402 +363,42 @@ print("Hello from CodeChive!")</textarea>
         editor.value = templates[ext];
         updateLineNumbers();
       }
-      inspectorBox.style.display = "none";
-    }
-
-    function analyzeCode(code, ext) {
-      const errors = [];
-      const improvements = [];
-      const lines = code.split("\n");
-
-      if (code.trim() === "") {
-        errors.push({
-          type: "Empty Program",
-          line: 1,
-          message: "There is no code in the editor to inspect.",
-          fix: "Write some code or switch the language dropdown to load a starter template."
-        });
-        return { errors, improvements };
-      }
-
-      // 1. Universal Bracket & Quote Checks
-      const stack = [];
-      const pairs = { "(": ")", "[": "]", "{": "}" };
-      let hasComments = false;
-
-      lines.forEach((line, idx) => {
-        const lineNum = idx + 1;
-        let clean = line;
-
-        if (ext === ".py") {
-          if (line.includes("#")) hasComments = true;
-          clean = clean.split("#")[0];
-        } else if (ext === ".c" || ext === ".cpp") {
-          if (line.includes("//") || line.includes("/*")) hasComments = true;
-          clean = clean.split("//")[0];
-        } else if (ext === ".pas") {
-          if (line.includes("{") || line.includes("(*")) hasComments = true;
-        }
-
-        const doubleQuotes = (clean.match(/"/g) || []).length;
-        const singleQuotes = (clean.match(/'/g) || []).length;
-
-        if (doubleQuotes % 2 !== 0) {
-          errors.push({
-            type: "Syntax Error (Unclosed String)",
-            line: lineNum,
-            message: 'Missing closing double quote (") on line ' + lineNum + '.',
-            fix: 'Place a matching " at the end of your text string on line ' + lineNum + '.'
-          });
-        }
-
-        if (ext === ".pas" && singleQuotes % 2 !== 0) {
-          errors.push({
-            type: "Syntax Error (Unclosed String)",
-            line: lineNum,
-            message: "Missing closing single quote (') on line " + lineNum + ".",
-            fix: "Place a matching ' at the end of your string on line " + lineNum + "."
-          });
-        }
-
-        if (/\/\s*0(?![.\d])/.test(clean)) {
-          errors.push({
-            type: "Run-Time Error (Division by Zero)",
-            line: lineNum,
-            message: "Dividing by 0 on line " + lineNum + " will crash your program when it runs.",
-            fix: "Replace 0 with a non-zero divisor or add an `if` check before dividing."
-          });
-        }
-
-        // Check brackets (skip curly braces in Pascal since Pascal uses {} for comments)
-        for (let char of clean) {
-          if (ext === ".pas" && (char === "{" || char === "}")) continue;
-          if (pairs[char]) {
-            stack.push({ char, line: lineNum });
-          } else if (char === ")" || char === "]" || char === "}") {
-            const last = stack.pop();
-            if (!last || pairs[last.char] !== char) {
-              errors.push({
-                type: "Syntax Error (Unmatched Bracket)",
-                line: lineNum,
-                message: "Unexpected closing '" + char + "' on line " + lineNum + ".",
-                fix: "Delete the extra '" + char + "' or add its matching opening bracket earlier."
-              });
-            }
-          }
-        }
-      });
-
-      stack.forEach((unclosed) => {
-        errors.push({
-          type: "Syntax Error (Unclosed Bracket)",
-          line: unclosed.line,
-          message: "Opening '" + unclosed.char + "' on line " + unclosed.line + " was never closed.",
-          fix: "Add '" + pairs[unclosed.char] + "' where that block or expression ends."
-        });
-      });
-
-      // 2. Language-Specific Error & Improvement Checks
-      if (ext === ".py") {
-        lines.forEach((line, idx) => {
-          const trimmed = line.trim();
-          const lineNum = idx + 1;
-          if (!trimmed || trimmed.startsWith("#")) return;
-
-          if (/^(if|elif|else|for|while|def|class)\b/.test(trimmed) && !trimmed.endsWith(":")) {
-            errors.push({
-              type: "Syntax Error (Missing Colon)",
-              line: lineNum,
-              message: "Line " + lineNum + " starts a block (`" + trimmed.split(" ")[0] + "`) without a colon (:).",
-              fix: "Add `:` to the end of line " + lineNum + "."
-            });
-          }
-
-          if (trimmed.endsWith(":") && idx + 1 < lines.length) {
-            const nextLine = lines[idx + 1];
-            if (nextLine.trim() !== "" && !nextLine.startsWith(" ") && !nextLine.startsWith("\t")) {
-              errors.push({
-                type: "IndentationError",
-                line: lineNum + 1,
-                message: "Line " + (lineNum + 1) + " must be indented after the colon on line " + lineNum + ".",
-                fix: "Press Tab or add 4 spaces at the beginning of line " + (lineNum + 1) + "."
-              });
-            }
-          }
-
-          if (trimmed.endsWith(";")) {
-            improvements.push({
-              title: "Remove Unnecessary Semicolon (Line " + lineNum + ")",
-              detail: "Python does not require semicolons at the end of lines. Removing `;` makes your code cleaner and follows PEP 8 style guidelines."
-            });
-          }
-        });
-
-        if (/print\s*\(\s*["'].*["']\s*\+\s*/.test(code)) {
-          improvements.push({
-            title: "Use Python f-Strings for Cleaner Output",
-            detail: 'Instead of joining text with `+`, use an f-string like `print(f"Value: {variable}")`—it is easier to read and automatically converts numbers to text.'
-          });
-        }
-      }
-
-      if (ext === ".c" || ext === ".cpp") {
-        if (!/int\s+main\s*\(/.test(code)) {
-          errors.push({
-            type: "Structure Error (Missing main)",
-            line: 1,
-            message: "No `int main()` function found. The compiler needs `main()` to know where to start.",
-            fix: "Wrap your instructions inside `int main() { ... return 0; }`."
-          });
-        }
-
-        if (ext === ".c" && /printf\s*\(/.test(code) && !/#include\s*<stdio\.h>/.test(code)) {
-          errors.push({
-            type: "Missing Header File",
-            line: 1,
-            message: "`printf()` requires the standard input/output header.",
-            fix: "Add `#include <stdio.h>` at the very top of your file."
-          });
-        }
-
-        if (ext === ".cpp" && /(cout|cin)/.test(code) && !/#include\s*<iostream>/.test(code)) {
-          errors.push({
-            type: "Missing Header File",
-            line: 1,
-            message: "`cout` or `cin` requires the `<iostream>` library.",
-            fix: "Add `#include <iostream>` at the very top of your file."
-          });
-        }
-
-        lines.forEach((line, idx) => {
-          const clean = line.split("//")[0].trim();
-          const lineNum = idx + 1;
-          if (!clean) return;
-          if (
-            !clean.startsWith("#") &&
-            !clean.endsWith(";") &&
-            !clean.endsWith("{") &&
-            !clean.endsWith("}") &&
-            !clean.endsWith(":") &&
-            !/^(if|else|for|while|switch)\b/.test(clean)
-          ) {
-            errors.push({
-              type: "Syntax Error (Missing Semicolon)",
-              line: lineNum,
-              message: "Statement on line " + lineNum + " is missing a semicolon (`;`).",
-              fix: "Add `;` at the end of line " + lineNum + "."
-            });
-          }
-        });
-
-        if (/int\s+main\s*\(/.test(code) && !/return\s+0\s*;/.test(code)) {
-          improvements.push({
-            title: "Explicitly Return 0 in main()",
-            detail: "Adding `return 0;` before the closing `}` of `main()` clearly signals to the operating system that your program finished without errors."
-          });
-        }
-
-        if (ext === ".cpp" && /using\s+namespace\s+std\s*;/.test(code)) {
-          improvements.push({
-            title: "Avoid `using namespace std;` in Larger Projects",
-            detail: "Writing `std::cout` and `std::string` explicitly prevents naming conflicts as your C++ programs grow larger."
-          });
-        }
-      }
-
-      if (ext === ".pas") {
-        if (!/\bprogram\b/i.test(code)) {
-          improvements.push({
-            title: "Add a Program Header",
-            detail: "Starting your Pascal file with `program MyProgram;` at line 1 improves readability and documents the file's purpose."
-          });
-        }
-        if (!/\bbegin\b/i.test(code)) {
-          errors.push({
-            type: "Syntax Error (Missing begin)",
-            line: 1,
-            message: "Pascal requires a `begin` keyword before executable statements.",
-            fix: "Add `begin` above your code statements."
-          });
-        }
-        if (!/\bend\.\s*$/i.test(code.trim())) {
-          errors.push({
-            type: "Syntax Error (Missing end.)",
-            line: lines.length,
-            message: "Pascal programs must end with `end.` (with a period).",
-            fix: "Add `end.` on the final line of your program."
-          });
-        }
-        lines.forEach((line, idx) => {
-          const clean = line.trim();
-          const lineNum = idx + 1;
-          if (/^(writeln|write|readln|read)\s*\(/i.test(clean) && !clean.endsWith(";")) {
-            errors.push({
-              type: "Syntax Error (Missing Semicolon)",
-              line: lineNum,
-              message: "Statement on line " + lineNum + " is missing a semicolon (`;`).",
-              fix: "Add `;` at the end of line " + lineNum + "."
-            });
-          }
-        });
-      }
-
-      // 3. General Code Quality Improvements
-      if (!hasComments && lines.length >= 4 && ext !== ".txt") {
-        improvements.push({
-          title: "Add Explanatory Comments",
-          detail: "Your program has no comments yet. Adding short notes explaining what key sections do makes it much easier to debug and share later."
-        });
-      }
-
-      if (/\b[a-z]\b\s*=/.test(code) && !/for\s*\(?\s*[ijk]\b/.test(code)) {
-        improvements.push({
-          title: "Use Descriptive Variable Names",
-          detail: "Single-letter variable names (like `x` or `a`) make logic harder to follow. Rename them to clear nouns like `userScore` or `totalPrice`."
-        });
-      }
-
-      if (improvements.length === 0 && errors.length === 0) {
-        improvements.push({
-          title: "Clean Structure & Readability",
-          detail: "Your code is well-formatted, concise, and follows standard syntax conventions. Consider testing edge cases (such as negative numbers or empty inputs) next."
-        });
-      }
-
-      return { errors, improvements };
-    }
-
-    async function inspectCode() {
-      const code = editor.value;
-      const ext = document.getElementById("language").value;
-      const apiKey = document.getElementById("geminiApiKey").value.trim();
-
-      inspectorBox.style.display = "block";
-      inspectorBox.className = "inspector-box";
-      inspectorBox.innerHTML = "<p>🔍 Analyzing your code for errors and improvements...</p>";
-
-      // Optional Live Gemini AI Feedback if user entered an API Key
-      if (apiKey) {
-        try {
-          const langNames = { ".py": "Python", ".c": "C", ".cpp": "C++", ".pas": "Pascal", ".txt": "Plain Text" };
-          const prompt = `You are a supportive programming mentor. Inspect this ${langNames[ext]} code:\n\n\`\`\`\n${code}\n\`\`\`\n\nProvide:\n1. WILL IT RUN? (YES or NO)\n2. ERRORS & FIXES: Any syntax, logic, or runtime errors with exact line numbers and how to fix them.\n3. IMPROVEMENTS: 2-3 actionable suggestions to make the code cleaner, safer, or more efficient, plus an improved version of the code.`;
-
-          const response = await fetch(
-            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + encodeURIComponent(apiKey),
-            {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
-            }
-          );
-
-          const data = await response.json();
-          if (data.error) throw new Error(data.error.message);
-
-          const aiText = data.candidates[0].content.parts[0].text;
-          const willRun = /WILL IT RUN\?:\s*YES|WILL IT RUN\?\s*YES/i.test(aiText);
-
-          inspectorBox.classList.add(willRun ? "pass" : "fail");
-          inspectorBox.innerHTML = `
-            <span class="verdict-badge ${willRun ? "verdict-pass" : "verdict-fail"}">
-              ${willRun ? "✅ AI Inspection: Ready to Run" : "❌ AI Inspection: Errors Detected"}
-            </span>
-            <div class="ai-response-text">${escapeHtml(aiText)}</div>
-          `;
-          return;
-        } catch (err) {
-          inspectorBox.classList.add("fail");
-          inspectorBox.innerHTML = `<p style="color:#ff7b72;">AI Connection Note: ${escapeHtml(err.message)}. Running built-in code inspector instead...</p>`;
-        }
-      }
-
-      // Built-in Error & Improvement Analysis
-      const { errors, improvements } = analyzeCode(code, ext);
-      const passed = errors.length === 0;
-
-      inspectorBox.classList.add(passed ? "pass" : "fail");
-
-      let html = `
-        <span class="verdict-badge ${passed ? "verdict-pass" : "verdict-fail"}">
-          ${passed ? "✅ Will It Run? YES — No Errors Found" : "❌ Will It Run? NO — " + errors.length + " Error(s) Found"}
-        </span>
-      `;
-
-      if (!passed) {
-        html += `<div class="feedback-section-title">🚨 Errors &amp; How to Fix Them</div>`;
-        errors.forEach((err) => {
-          html += `
-            <div class="issue-item">
-              <strong>Line ${err.line} &bull; ${escapeHtml(err.type)}</strong>
-              <p style="margin: 0.35rem 0 0 0;">${escapeHtml(err.message)}</p>
-              <span class="fix-tip">💡 Fix: ${escapeHtml(err.fix)}</span>
-            </div>
-          `;
-        });
-      }
-
-      html += `<div class="feedback-section-title">✨ Suggested Improvements</div>`;
-      improvements.forEach((imp) => {
-        html += `
-          <div class="improve-item">
-            <strong>${escapeHtml(imp.title)}</strong>
-            <p style="margin: 0.35rem 0 0 0;">${escapeHtml(imp.detail)}</p>
-          </div>
-        `;
-      });
-
-      inspectorBox.innerHTML = html;
-    }
-
-    function escapeHtml(str) {
-      return str
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;");
     }
 
     function downloadCode() {
-      const code = editor.value;
-      let name = document.getElementById("filename").value.trim() || "my_program";
+      const name = document.getElementById("filename").value.trim() || "my_program";
       const ext = document.getElementById("language").value;
-
-      if (name.endsWith(ext)) {
-        name = name.slice(0, -ext.length);
-      }
-
-      const fullFilename = name + ext;
-      const blob = new Blob([code], { type: "text/plain;charset=utf-8" });
+      const blob = new Blob([editor.value], { type: "text/plain;charset=utf-8" });
       const url = URL.createObjectURL(blob);
-
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = fullFilename;
-      document.body.appendChild(link);
-      link.click();
-      document.body.removeChild(link);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = name.endsWith(ext) ? name : name + ext;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
       URL.revokeObjectURL(url);
-
-      showStatus("Saved '" + fullFilename + "' to your device downloads!");
+      showStatus("File downloaded!");
     }
 
     function openFile(event) {
       const file = event.target.files[0];
       if (!file) return;
-
       const reader = new FileReader();
-      reader.onload = function(e) {
+      reader.onload = (e) => {
         editor.value = e.target.result;
-        document.getElementById("filename").value = file.name.replace(/\.[^/.]+$/, "");
         updateLineNumbers();
-        inspectorBox.style.display = "none";
-        showStatus("Loaded '" + file.name + "' into the editor.");
+        showStatus("Loaded " + file.name);
       };
       reader.readAsText(file);
     }
 
-    function copyCode() {
-      navigator.clipboard.writeText(editor.value);
-      showStatus("Code copied to clipboard!");
+    async function copyCode() {
+      try {
+        await navigator.clipboard.writeText(editor.value);
+        showStatus("Code copied to clipboard!");
+      } catch {
+        showStatus("Could not copy automatically. Select and copy manually.");
+      }
     }
 
     function clearEditor() {
@@ -768,16 +408,72 @@ print("Hello from CodeChive!")</textarea>
       showStatus("Editor cleared.");
     }
 
-    editor.addEventListener("keydown", function(e) {
-      if (e.key === "Tab") {
-        e.preventDefault();
-        const start = this.selectionStart;
-        const end = this.selectionEnd;
-        this.value = this.value.substring(0, start) + "    " + this.value.substring(end);
-        this.selectionStart = this.selectionEnd = start + 4;
-        updateLineNumbers();
+    function inspectCode() {
+      const code = editor.value;
+      const ext = document.getElementById("language").value;
+      const lines = code.split("\n");
+      const issues = [];
+      const improvements = [];
+
+      if (code.trim() === "") {
+        inspectorBox.className = "inspector-box fail";
+        inspectorBox.style.display = "block";
+        inspectorBox.innerHTML = `<span class="verdict-badge verdict-fail">No Code Found</span><p>Write or paste some code in the editor first.</p>`;
+        return;
       }
-    });
+
+      if (ext === ".py") {
+        lines.forEach((line, idx) => {
+          const trimmed = line.trim();
+          if (/^(if|elif|else|for|while|def|class)\b/.test(trimmed) && !trimmed.endsWith(":")) {
+            issues.push({
+              line: idx + 1,
+              msg: `Possible missing colon (:) at the end of "${trimmed}".`,
+              fix: "Add a colon (:) at the end of the line."
+            });
+          }
+        });
+        if (!code.includes("def ")) {
+          improvements.push("Consider grouping reusable logic into functions using def.");
+        }
+      } else if (ext === ".c" || ext === ".cpp") {
+        const openBraces = (code.match(/{/g) || []).length;
+        const closeBraces = (code.match(/}/g) || []).length;
+        if (openBraces !== closeBraces) {
+          issues.push({
+            line: "All",
+            msg: `Mismatched curly braces: ${openBraces} opening "{" vs ${closeBraces} closing "}".`,
+            fix: "Make sure every opening brace has a matching closing brace."
+          });
+        }
+      } else if (ext === ".pas") {
+        if (!/\bend\./i.test(code)) {
+          issues.push({
+            line: "End",
+            msg: 'Pascal programs should end with "end.".',
+            fix: "Check that your final line ends with end."
+          });
+        }
+      }
+
+      inspectorBox.style.display = "block";
+      if (issues.length === 0) {
+        inspectorBox.className = "inspector-box pass";
+        inspectorBox.innerHTML = `
+          <span class="verdict-badge verdict-pass">Looks Good</span>
+          <p>No obvious syntax issues detected by the built-in inspector.</p>
+          ${improvements.length ? `<div class="feedback-section-title">Suggestions</div>${improvements.map((tip) => `<div class="improve-item"><strong>Tip:</strong> ${tip}</div>`).join("")}` : ""}
+        `;
+      } else {
+        inspectorBox.className = "inspector-box fail";
+        inspectorBox.innerHTML = `
+          <span class="verdict-badge verdict-fail">${issues.length} Issue(s) Found</span>
+          <div class="feedback-section-title">Issues to Review</div>
+          ${issues.map((i) => `<div class="issue-item"><strong>Line ${i.line}:</strong> ${i.msg}<span class="fix-tip">Fix: ${i.fix}</span></div>`).join("")}
+          ${improvements.length ? `<div class="feedback-section-title">Suggestions</div>${improvements.map((tip) => `<div class="improve-item"><strong>Tip:</strong> ${tip}</div>`).join("")}` : ""}
+        `;
+      }
+    }
 
     updateLineNumbers();
   </script>
